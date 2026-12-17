@@ -258,3 +258,28 @@ You can of course also add that to your `.bashrc`.
 To remove files from the history (e.g., those old Jupyter notebooks that are huuuge, but no one will ever look at again), [BFG Repo Cleaner](https://github.com/rtyley/bfg-repo-cleaner) seems to be the tool of choice.
 
 Update 2025-02-20: maybe better use [git-filter-repo](https://htmlpreview.github.io/?https://github.com/newren/git-filter-repo/blob/docs/html/git-filter-repo.html#EXAMPLES). This also supports changing commit user and email and a lot of other things.
+
+
+# Give an autostart app more CPU and IO priority on Ubuntu (2026-12-17)
+
+[Handy](https://handy.computer) (local speech-to-text) can take a long time to turn speech into text when the machine is busy. That is bad for a tool that is meant to replace the keyboard: input has to feel instant. To reduce the lag, give Handy a bigger share of the CPU than other processes.
+
+GNOME autostart apps (`~/.config/autostart/*.desktop`) run as generated systemd user units named `app-<Name>@autostart.service`, e.g. `app-Handy@autostart.service`. The default weight is 100, so 1000 gives the app ten times the share when the CPU is busy.
+
+The unit is generated, so put the settings in a drop-in:
+
+```shell
+mkdir -p ~/.config/systemd/user/app-Handy@autostart.service.d
+cat > ~/.config/systemd/user/app-Handy@autostart.service.d/priority.conf <<'CONF'
+[Service]
+CPUWeight=1000
+IOWeight=1000
+CONF
+systemctl --user daemon-reload
+# apply to the running app without a restart:
+systemctl --user set-property --runtime app-Handy@autostart.service CPUWeight=1000 IOWeight=1000
+```
+
+Check: `systemctl --user show app-Handy@autostart.service -p CPUWeight -p IOWeight`.
+
+Caveat: `IOWeight` shows as set but does nothing on a default Ubuntu desktop. The `io` cgroup controller is not delegated to the user manager (`cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers` lists only `cpu memory pids`), and NVMe disks use the `none` IO scheduler, which ignores weights. CPU weight works.
